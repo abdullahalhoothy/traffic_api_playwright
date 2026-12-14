@@ -27,15 +27,10 @@ def mock_worker_entrypoint(job_queue, result_queue):
     asyncio.run(mock_worker_loop(job_queue, result_queue))
 
 
-# Override the worker_entrypoint in the pool for this test
-import worker_pool
-
-worker_pool.worker_entrypoint = mock_worker_entrypoint
-
 
 async def test_concurrency():
     print("🧪 Starting WorkerPool concurrency test...")
-    pool = WorkerPool(num_workers=2)
+    pool = WorkerPool(2, mock_worker_entrypoint, "MockWorker")
 
     # We need a dummy loop for start()
     pool.start()

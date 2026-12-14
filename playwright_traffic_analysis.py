@@ -79,6 +79,11 @@ def timer(operation_name: str):
     logger.info(f"⏱️  {operation_name}: {duration:.2f}s")
 
 
+# Google shows its cookie banner only to some regions (e.g. the EU server); elsewhere each
+# missing button would otherwise wait the default 30 s.
+COOKIE_BUTTON_CLICK_SECONDS = 3
+
+
 def sec(timeout: int | float) -> int | float:
     return timeout * 1000
 
@@ -843,7 +848,7 @@ async def accept_cookies(page: Page) -> bool:
 
     for selector in selectors:
         try:
-            await page.get_by_role("button", name=selector).click()
+            await page.get_by_role("button", name=selector).click(timeout=sec(COOKIE_BUTTON_CLICK_SECONDS))
             await page.wait_for_timeout(sec(2))
             return True
         except Exception:

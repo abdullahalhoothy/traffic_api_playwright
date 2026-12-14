@@ -6,6 +6,9 @@ services:
     container_name: traffic_api
     network_mode: "host"
     shm_size: "2gb"
+    # Run an init process as PID 1 so the Chromium processes left behind by browser
+    # restarts are reaped; without it thousands of zombie processes pile up.
+    init: true
     restart: unless-stopped
 
     # Resource limits to prevent OOM on the host
@@ -32,6 +35,7 @@ services:
       - JWT_SECRET=${JWT_SECRET:-jwt_secret}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-123456}
       - RATE_LIMIT=${RATE_LIMIT:-10/minute}
+      - PLACE_SEARCH_WORKER_COUNT=${PLACE_SEARCH_WORKER_COUNT:-1}
       - PLAYWRIGHT_PROXY_SERVER=${PLAYWRIGHT_PROXY_SERVER:-}
       - PLAYWRIGHT_PROXY_BYPASS=${PLAYWRIGHT_PROXY_BYPASS:-}
       - PLAYWRIGHT_PROXY_USERNAME=${PLAYWRIGHT_PROXY_USERNAME:-}

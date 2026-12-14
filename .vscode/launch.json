@@ -1,0 +1,30 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Traffic API (Playwright)",
+            "type": "debugpy",
+            "consoleName": "Traffic API (Playwright)",
+            "request": "launch",
+            "program": "${workspaceFolder}/../s_locator/dev_run.py",
+            "args": [
+                "traffic",
+                "uvicorn",
+                "main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "{port}"
+            ],
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "env": {
+                "DEV_SERVICES_FILE": "${workspaceFolder}/../s_locator/dev_services.json",
+                "PYTHONIOENCODING": "utf-8",
+                "WORKER_COUNT": "2",
+                "PLACE_SEARCH_WORKER_COUNT": "1"
+            }
+        }
+    ]
+}

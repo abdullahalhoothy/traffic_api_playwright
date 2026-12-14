@@ -3,7 +3,6 @@
 
 
 import asyncio
-import multiprocessing as mp
 import os
 import uuid
 from contextlib import asynccontextmanager
@@ -24,23 +23,34 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.util import md5_hex
 
 from auth import authenticate_user, create_access_token, get_current_user
-from config import ACCESS_TOKEN_EXPIRE_MINUTES, RATE, logger
+from config import ACCESS_TOKEN_EXPIRE_MINUTES, PLACE_SEARCH_WORKER_COUNT, RATE, WORKER_COUNT, logger
 from db import Base, engine, get_db
 from models import (
+    GoogleMapsPlaceResult,
+    GoogleMapsPlaceSearchRequest,
     LocationData,
     LocationRequest,
     LocationResponse,
     MultiLocationRequest,
     MultiLocationResponse,
+    PlaceSearchPrefetchRequest,
+    PlaceSearchPrefetchResponse,
+    PlaceSearchUsageReport,
     Token,
 )
 from models_db import Job, TrafficLog, User
 from playwright_traffic_analysis import TRAFFIC_SCREENSHOTS_STATIC_PATH
+from place_search_queue import PlaceSearchQueue
+from place_search_worker import place_search_worker_entrypoint
+from traffic_worker import worker_entrypoint
 from worker_pool import WorkerPool
 
-POOL = WorkerPool(
-    num_workers=mp.cpu_count() * 2
-)  # num_workers = default to cpu_count(), for best performance and results quality
+POOL = WorkerPool(WORKER_COUNT, worker_entrypoint, "TrafficWorker")
+# Separate browsers for Google Maps place searches: each keeps one Google Maps page open.
+PLACE_SEARCH_POOL = WorkerPool(
+    PLACE_SEARCH_WORKER_COUNT, place_search_worker_entrypoint, "PlaceSearch"
+)
+PLACE_SEARCH_QUEUE = PlaceSearchQueue(PLACE_SEARCH_POOL, PLACE_SEARCH_WORKER_COUNT)
 
 # FastAPI app
 limiter = Limiter(key_func=get_remote_address)
@@ -66,12 +76,15 @@ async def lifespan(app: FastAPI):
         break
 
     POOL.start()
+    PLACE_SEARCH_POOL.start()
+    PLACE_SEARCH_QUEUE.start()
 
     # Background health check
     async def health_checker():
         while True:
             await asyncio.sleep(60)
             POOL.check_health()
+            PLACE_SEARCH_POOL.check_health()
 
     health_task = asyncio.create_task(health_checker())
 
@@ -80,6 +93,8 @@ async def lifespan(app: FastAPI):
     health_task.cancel()
     logger.info("🔄 Starting cleanup process...")
     POOL.stop()
+    PLACE_SEARCH_QUEUE.stop()
+    PLACE_SEARCH_POOL.stop()
 
 
 app = FastAPI(title="Google Maps Traffic Analyzer API", lifespan=lifespan)
@@ -338,6 +353,37 @@ async def process_one(
         raise HTTPException(status_code=500, detail=err_msg)
 
 
+@app.post("/search-places", response_model=list[GoogleMapsPlaceResult])
+async def search_places(
+    payload: GoogleMapsPlaceSearchRequest,
+    user=Depends(get_current_user),
+):
+    """Search Google Maps by text near a point; returns the listed places with their pins.
+
+    A salesman is waiting, so this goes before every search asked for ahead of time.
+    The same text searched in the same area within PLACE_SEARCH_CACHE_HOURS (ahead of
+    time or not) is answered from memory without asking Google.
+    """
+    return await PLACE_SEARCH_QUEUE.search_now(payload)
+
+
+@app.post("/search-places/prefetch", response_model=PlaceSearchPrefetchResponse)
+async def prefetch_search_places(
+    payload: PlaceSearchPrefetchRequest,
+    user=Depends(get_current_user),
+):
+    """Queue searches to run ahead, in the given order, whenever no salesman is waiting;
+    their places are kept for later searches. Returns at once."""
+    return PLACE_SEARCH_QUEUE.queue_prefetch(payload.searches)
+
+
+@app.get("/search-places/stats", response_model=PlaceSearchUsageReport)
+async def search_places_stats(user=Depends(get_current_user)):
+    """How often place searches reached Google since the service started, in total and per
+    browser, and how many searches wait in the queue."""
+    return PLACE_SEARCH_QUEUE.build_usage_report()
+
+
 @app.get("/fetch-location", response_model=LocationResponse)
 async def get_job(
     request: Request,
@@ -421,6 +467,15 @@ async def health_check():
                 "result_queue_size": POOL.result_queue.qsize(),
             },
         }
+        place_search_alive = sum(p.is_alive() for p in PLACE_SEARCH_POOL.processes)
+        health_status["dependencies"]["place_search_pool"] = {
+            "status": "healthy" if place_search_alive == PLACE_SEARCH_POOL.num_workers else "degraded",
+            "info": {
+                "workers_expected": PLACE_SEARCH_POOL.num_workers,
+                "workers_alive": place_search_alive,
+                "job_queue_size": PLACE_SEARCH_POOL.job_queue.qsize(),
+            },
+        }
 
     except Exception as e:
         health_status["status"] = "unhealthy"
@@ -481,6 +536,10 @@ async def readiness_probe():
         worker_count = POOL.num_workers
         alive = sum(p.is_alive() for p in POOL.processes)
         critical_checks.append(("worker_pool", alive == worker_count))
+        place_search_alive = sum(p.is_alive() for p in PLACE_SEARCH_POOL.processes)
+        critical_checks.append(
+            ("place_search_pool", place_search_alive == PLACE_SEARCH_POOL.num_workers)
+        )
     except Exception:
         critical_checks.append(("worker_pool", False))
 

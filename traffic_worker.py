@@ -2,13 +2,14 @@ import asyncio
 import os
 import traceback
 
-from playwright.async_api import ProxySettings, async_playwright
+from playwright.async_api import async_playwright
 
-from config import PROXY_BYPASS, PROXY_PASSWORD, PROXY_SERVER, PROXY_USERNAME, logger
+from config import logger
 from playwright_traffic_analysis import (
     analyze_location_traffic,
     setup_context_with_cookies,
 )
+from worker_browser import launch_worker_browser
 
 MAX_JOBS_PER_WORKER = 20
 
@@ -26,35 +27,7 @@ async def worker_loop(job_queue, result_queue):
 
     try:
         playwright = await async_playwright().start()
-        proxy_settings = (
-            ProxySettings(
-                server=PROXY_SERVER,
-                bypass=PROXY_BYPASS,
-                username=PROXY_USERNAME,
-                password=PROXY_PASSWORD,
-            )
-            if PROXY_SERVER
-            else None
-        )
-        browser = await playwright.chromium.launch(
-            headless=True,
-            chromium_sandbox=False,
-            args=[
-                "--no-sandbox",
-                "--disable-gpu",
-                "--disable-dev-shm-usage",
-                "--disable-setuid-sandbox",
-                "--disable-extensions",
-                "--no-first-run",
-                "--disable-sync",
-                "--disable-default-apps",
-                "--hide-scrollbars",
-                "--disable-infobars",
-                "--mute-audio",
-                "--disable-logging",
-            ],
-            proxy=proxy_settings,
-        )
+        browser = await launch_worker_browser(playwright)
 
         logger.info(f"✅ Worker {os.getpid()} browser initialized")
 

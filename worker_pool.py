@@ -2,15 +2,21 @@ import asyncio
 import threading
 import uuid
 from multiprocessing import Process, Queue
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from config import logger
-from traffic_worker import worker_entrypoint
 
 
 class WorkerPool:
-    def __init__(self, num_workers: int):
+    def __init__(
+        self,
+        num_workers: int,
+        worker_entrypoint: Callable[[Queue, Queue], None],
+        worker_name_prefix: str,
+    ):
         self.num_workers = num_workers
+        self.worker_entrypoint = worker_entrypoint
+        self.worker_name_prefix = worker_name_prefix
         self.job_queue = Queue()
         self.result_queue = Queue()
         self.processes: List[Process] = []
@@ -32,13 +38,13 @@ class WorkerPool:
             target=self._result_collector, daemon=True
         )
         self._result_thread.start()
-        logger.info(f"🚀 WorkerPool started with {self.num_workers} workers")
+        logger.info(f"🚀 {self.worker_name_prefix} pool started with {self.num_workers} workers")
 
     def _spawn_worker(self, index: int):
         p = Process(
-            target=worker_entrypoint,
+            target=self.worker_entrypoint,
             args=(self.job_queue, self.result_queue),
-            name=f"TrafficWorker-{index}",
+            name=f"{self.worker_name_prefix}-{index}",
             daemon=True,
         )
         p.start()
@@ -82,7 +88,7 @@ class WorkerPool:
                 p.terminate()
             p.join()
 
-        logger.info("🛑 WorkerPool stopped")
+        logger.info(f"🛑 {self.worker_name_prefix} pool stopped")
 
     def dispatch(self, loc_dict: Dict[str, Any]) -> asyncio.Future:
         """

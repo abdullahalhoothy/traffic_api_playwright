@@ -58,6 +58,42 @@ The application consists of several key components:
     uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
     ```
 
+### Running it locally with the rest of S-Locator
+
+The service is the `traffic` entry in `s_locator/dev_services.json`. Set `"local": true`
+there and the middle API, fetch_dataset and smart_site_report (started from their VS Code
+launch configs) call `http://localhost:8010` instead of the server (`remote_url`).
+
+1. Once: `uv venv --python 3.12 .venv`, then `uv pip install --python .venv/Scripts/python.exe -r requirements.txt`
+   and `.venv/Scripts/python.exe -m playwright install chromium`.
+2. Start **Debug Traffic API (Playwright)** from `.vscode/launch.json`. It starts through
+   `s_locator/dev_run.py` on the port from `dev_services.json` (8010; 8000 is the backend)
+   with `WORKER_COUNT=2` browsers. It is first in `dev_services.json`, so start it before the others.
+3. Login is `admin` / `ADMIN_PASSWORD` from `.env` (default `123456`), which must match
+   `my_middle_API/secrets/secrets_traffic_api.json`.
+
+### Google Maps place search (`POST /search-places`)
+
+Used by the salesman location review page. `PLACE_SEARCH_WORKER_COUNT` browsers (1 or 2,
+default 1) each open Google Maps once and then switch the search inside that page,
+without loading it again. Google Maps is opened again only on a language change, every
+300 searches, or after a failed search.
+
+All searches share one queue (`place_search_queue.py`), whichever salesman or dataset
+they are for:
+
+- `POST /search-places`: a salesman is waiting. It goes before every queued prefetch.
+- `POST /search-places/prefetch`: searches to run ahead, in order, whenever no salesman
+  is waiting. The middle API sends every store of a dataset that needs review when a
+  review link is opened, with salesmen taking turns, so the next stores are ready.
+
+Found places are kept 12 hours ("nothing found" 1 hour) and answer the same text searched
+again within 50 km, so a store searched ahead is never searched twice.
+
+`GET /search-places/stats` (same login) shows the queue and how often searches reached
+Google since the service started, in total and per browser: page loads, in-page
+searches, answers from memory, HTTP requests to Google hosts, captchas and errors.
+
 ### Docker Deployment
 
 1. **Build and run with Docker Compose**
