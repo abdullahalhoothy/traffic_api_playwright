@@ -19,7 +19,7 @@ WORKER_COUNT = int(os.getenv("WORKER_COUNT", str(mp.cpu_count() * 2)))
 # Browsers kept open for Google Maps place searches (salesman location review). Each opens
 # Google Maps once and then only switches the search, so Google sees one long visit
 # instead of a new one per search. Each browser takes ~300 MB. A human reviews one store
-# at a time and the next stores are searched ahead in a queue (prefetch), so 1 is enough;
+# at a time and their next store is searched ahead in a queue (prefetch), so 1 is enough;
 # 2 is the most allowed.
 PLACE_SEARCH_WORKER_COUNT = int(os.getenv("PLACE_SEARCH_WORKER_COUNT", "1"))
 if not 1 <= PLACE_SEARCH_WORKER_COUNT <= 2:
@@ -31,8 +31,8 @@ PLACE_SEARCH_CACHE_HOURS = 12
 PLACE_SEARCH_EMPTY_RESULT_CACHE_MINUTES = 60
 PLACE_SEARCH_CACHE_MAX_ENTRIES = 20000
 # A kept search answers the same text searched again within this distance of where it
-# was searched (about one city): the store's city ahead of time, the salesman's GPS later.
-PLACE_SEARCH_CACHE_REUSE_DISTANCE_KILOMETRES = 50
+# was searched: the salesman may have moved a little since their next store was searched.
+PLACE_SEARCH_CACHE_REUSE_DISTANCE_KILOMETRES = 15
 # A place search that has not finished in this long counts as failed, so one stuck
 # browser cannot hold up the queue.
 PLACE_SEARCH_JOB_TIMEOUT_SECONDS = 60

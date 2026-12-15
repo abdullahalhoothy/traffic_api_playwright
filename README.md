@@ -84,11 +84,11 @@ they are for:
 
 - `POST /search-places`: a salesman is waiting. It goes before every queued prefetch.
 - `POST /search-places/prefetch`: searches to run ahead, in order, whenever no salesman
-  is waiting. The middle API sends every store of a dataset that needs review when a
-  review link is opened, with salesmen taking turns, so the next stores are ready.
+  is waiting. With each store search the middle API queues the salesman's next store
+  here, so it is ready when they get to it.
 
 Found places are kept 12 hours ("nothing found" 1 hour) and answer the same text searched
-again within 50 km, so a store searched ahead is never searched twice.
+again within 15 km, so a store searched ahead is never searched twice.
 
 `GET /search-places/stats` (same login) shows the queue and how often searches reached
 Google since the service started, in total and per browser: page loads, in-page
