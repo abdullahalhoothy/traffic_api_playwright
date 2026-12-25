@@ -1,0 +1,10 @@
+# Kept out of the image. static and data are mounted as volumes by docker-compose.yml,
+# and static holds about 20 GB of saved screenshots: copying it made every build fill the server's disk.
+static
+data
+logs
+traffic_screenshots
+compared
+.git
+__pycache__
+*.pyc
